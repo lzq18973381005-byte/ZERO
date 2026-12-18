@@ -1,0 +1,49 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>第零法则 · ZERO LAW</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#041224;color:#eafaff;font:clamp(14px,1.3vw,21px)/1.7 system-ui,sans-serif}canvas,main{position:fixed;inset:0;width:100%;height:100%;border:0;outline:none;touch-action:none}main{background:linear-gradient(0deg,#031323d9,transparent 60%),url(cover.webp) center/cover}section{position:absolute;left:10%;bottom:14%;width:min(80vw,560px)}button{color:white;background:linear-gradient(115deg,#146480c9,#071a3170);padding:.55em 2.6em;border:1px solid #91eaff;border-left:5px solid #a7f5ff;font:inherit;letter-spacing:.18em;cursor:pointer;clip-path:polygon(6% 0,100% 0,94% 100%,0 100%)}button:hover{background:#187498}p{margin:.6em 0;text-shadow:0 2px 4px black}small{color:#b8d4e3}progress{width:100%;height:6px;accent-color:#82eaff} @media(orientation:portrait){main{background-size:cover,auto 75%;background-position:center,left top;background-repeat:no-repeat}section{bottom:10%}}
+</style>
+<canvas id="canvas" tabindex="0"></canvas><main id="start"><section><button id="play">进入研究院</button><p id="msg">首次加载约 224 MB · 推荐电脑或横屏使用</p><progress hidden id="bar"></progress><small>存档保存在当前浏览器 · 白泽使用本地资料检索</small></section></main>
+<script src="godot.js"></script><script>
+const canvas=document.querySelector('canvas'),panel=document.querySelector('main'),msg=document.querySelector('#msg'),bar=document.querySelector('progress'),play=document.querySelector('button')
+let loaded=0
+async function bundle(info){
+const data=new Uint8Array(info.size)
+let cursor=0
+async function worker(){
+while(cursor<info.chunks.length){
+ const i=cursor++,[url,len]=info.chunks[i]
+ for(let n=0;;n++)try{
+ const res=await fetch(url,{cache:'force-cache'})
+ if(!res.ok)throw Error(res.status)
+ const arr=await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+ if(arr.byteLength!==Math.min(8388608,info.size-i*8388608))throw Error('资源异常')
+ data.set(new Uint8Array(arr),i*8388608)
+ bar.value=loaded+=len
+ msg.innerText='正在同步研究院资源　'+Math.floor(loaded*100/bar.max)+'%'
+ break
+ }catch(e){if(n>=3)throw e;await new Promise(r=>setTimeout(r,1200))}
+}}
+await Promise.all(Array.from({length:4},worker));return data
+}
+play.onclick=async()=>{
+ if(play.dataset.retry)return location.reload()
+ if(innerHeight>innerWidth){msg.textContent='请将设备转为横屏后再进入';return}
+ try{
+ if(!window.DecompressionStream||!window.WebAssembly||!document.createElement('canvas').getContext('webgl2'))throw Error('请使用支持 WebGL 2 的新版浏览器')
+ play.hidden=true;bar.hidden=false
+ const files=await (await fetch('bundle.json',{cache:'no-cache'})).json()
+ bar.max=Object.values(files).flatMap(f=>f.chunks).reduce((s,c)=>s+c[1],0)
+ const engine=new Engine({executable:'godot',canvas,canvasResizePolicy:2,focusCanvas:true,onExit:()=>location.reload(),onPrintError:s=>console.error(s)})
+ const nativeFetch=window.fetch
+ const wasm=await bundle(files.engine)
+ window.fetch=(u,o)=>String(u).endsWith('godot.wasm')?Promise.resolve(new Response(wasm,{headers:{'Content-Type':'application/wasm'}})):nativeFetch(u,o)
+ await engine.init('godot');window.fetch=nativeFetch
+ await engine.preloadFile((await bundle(files.game)).buffer,'index.pck')
+ msg.textContent='正在建立三维场景，请稍候…'
+ await new Promise(r=>setTimeout(r,100))
+ await engine.start({args:['--main-pack','index.pck']})
+ panel.hidden=true;canvas.focus()
+ }catch(e){console.error(e);play.hidden=false;play.dataset.retry=1;play.innerText='重新载入';msg.textContent='启动失败 · '+e.message}
+}
+</script></html>
+

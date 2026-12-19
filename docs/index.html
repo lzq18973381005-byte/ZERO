@@ -2,48 +2,92 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#041224;color:#eafaff;font:clamp(14px,1.3vw,21px)/1.7 system-ui,sans-serif}canvas,main{position:fixed;inset:0;width:100%;height:100%;border:0;outline:none;touch-action:none}main{background:linear-gradient(0deg,#031323d9,transparent 60%),url(cover.webp) center/cover}section{position:absolute;left:10%;bottom:14%;width:min(80vw,560px)}button{color:white;background:linear-gradient(115deg,#146480c9,#071a3170);padding:.55em 2.6em;border:1px solid #91eaff;border-left:5px solid #a7f5ff;font:inherit;letter-spacing:.18em;cursor:pointer;clip-path:polygon(6% 0,100% 0,94% 100%,0 100%)}button:hover{background:#187498}p{margin:.6em 0;text-shadow:0 2px 4px black}small{color:#b8d4e3}progress{width:100%;height:6px;accent-color:#82eaff} @media(orientation:portrait){main{background-size:cover,auto 75%;background-position:center,left top;background-repeat:no-repeat}section{bottom:10%}}
 </style>
-<canvas id="canvas" tabindex="0"></canvas><main id="start"><section><button id="play">进入研究院</button><p id="msg">首次加载约 873 MB · 原画质 · 推荐电脑和稳定网络</p><progress hidden id="bar"></progress><small>存档保存在当前浏览器 · 白泽使用本地资料检索</small></section></main>
+<canvas id="canvas" tabindex="0"></canvas><main id="start"><section><button id="play">进入研究院</button><p id="msg">开场约 57 MB · 完整资源约 873 MB · 原画质 · 推荐电脑和稳定网络</p><progress hidden id="bar"></progress><small>存档保存在当前浏览器 · 白泽使用本地资料检索</small></section></main>
 <script src="godot.js"></script><script>
 const canvas=document.querySelector('canvas'),panel=document.querySelector('main'),msg=document.querySelector('#msg'),bar=document.querySelector('progress'),play=document.querySelector('button')
-let loaded=0
-async function bundle(info){
-const data=new Uint8Array(info.size)
-let cursor=0
-async function worker(){
-while(cursor<info.chunks.length){
+window.zeroIris="";
+const cacheName='zero-hd-chunks-v1'
+let loaded=0,engine,files
+const store=Promise.resolve().then(()=>caches.open(cacheName)).catch(()=>null)
+async function valid(bytes,id,len){
+ if(bytes.byteLength!==len)return false
+ const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))
+ return id.startsWith(Array.from(hash.slice(0,9),b=>b.toString(16).padStart(2,'0')).join(''))
+}
+async function chunk(id,len,retry){
+ const db=await store
+ const hit=await db?.match(id).catch(()=>null)
+ if(hit){
+  const bytes=await hit.arrayBuffer()
+  if(await valid(bytes,id,len))return bytes
+  await db.delete(id).catch(()=>{})
+ }
+ const res=await fetch(id,{cache:retry?'reload':'force-cache',signal:AbortSignal.timeout(90000)})
+ if(!res.ok)throw Error(id+' HTTP '+res.status)
+ const bytes=await res.arrayBuffer()
+ if(!await valid(bytes,id,len))throw Error('校验失败 '+id)
+ await db?.put(id,new Response(bytes)).catch(()=>{})
+ return bytes
+}
+window.zoneStatus={}
+async function bundle(name){
+ const info=files[name],data=new Uint8Array(info.size)
+ let cursor=0,done=0,total=info.chunks.reduce((s,c)=>s+c[1],0)
+ async function worker(){
+ while(cursor<info.chunks.length){
  const i=cursor++,[url,len]=info.chunks[i]
  for(let n=0;;n++)try{
- const res=await fetch(url,{cache:'force-cache'})
- if(!res.ok)throw Error(res.status)
- const arr=await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+ const bytes=await chunk(url,len,n)
+ const arr=await new Response(new Response(bytes).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
  if(arr.byteLength!==Math.min(8388608,info.size-i*8388608))throw Error('资源异常')
  data.set(new Uint8Array(arr),i*8388608)
+ done+=len
+ zoneStatus[name]=Math.min(99,Math.floor(done*100/total))
+ if(name==='engine'||name==='game'){
  bar.value=loaded+=len
- msg.innerText='正在同步研究院资源　'+Math.floor(loaded*100/bar.max)+'%'
+ msg.innerText='正在准备开场　'+Math.floor(loaded*100/bar.max)+'%'
+ }
  break
- }catch(e){if(n>=3)throw e;await new Promise(r=>setTimeout(r,1200))}
-}}
-await Promise.all(Array.from({length:4},worker));return data
+ }catch(e){if(n>=3)throw e;await new Promise(r=>setTimeout(r,1000*(n+1)))}
+ }}
+ const results=await Promise.allSettled(Array.from({length:4},worker))
+ for(const r of results)if(r.status==='rejected')throw r.reason
+ return data
+}
+async function regions(){
+ for(const name of ['entry','commons','lab','office','core']){
+ while(true)try{
+ const data=await bundle(name)
+ engine.copyToFS('/'+name+'.pck',data.buffer)
+ zoneStatus[name]=100
+ console.info('Ready',name)
+ break
+ }catch(err){
+ console.error(err)
+ zoneStatus[name]=-1
+ await new Promise(r=>setTimeout(r,5000))
+ }
+ }
 }
 play.onclick=async()=>{
  if(play.dataset.retry)return location.reload()
  if(innerHeight>innerWidth){msg.textContent='请将设备转为横屏后再进入';return}
  try{
- if(!window.DecompressionStream||!window.WebAssembly||!document.createElement('canvas').getContext('webgl2'))throw Error('请使用支持 WebGL 2 的新版浏览器')
+ if(!window.DecompressionStream||!crypto.subtle||!window.WebAssembly||!document.createElement('canvas').getContext('webgl2'))throw Error('请使用支持 WebGL 2 的新版浏览器')
  play.hidden=true;bar.hidden=false
- msg.textContent='正在连接研究院…';const files=await (await fetch('bundle.json',{cache:'no-cache'})).json()
- bar.max=Object.values(files).flatMap(f=>f.chunks).reduce((s,c)=>s+c[1],0)
- const engine=new Engine({executable:'godot',canvas,canvasResizePolicy:2,focusCanvas:true,onExit:()=>location.reload(),onPrintError:s=>console.error(s)})
+ msg.textContent='正在连接研究院…';files=await (await fetch('regions.json',{cache:'no-cache'})).json()
+ bar.max=[files.engine,files.game].flatMap(f=>f.chunks).reduce((s,c)=>s+c[1],0)
+ engine=new Engine({executable:'godot',canvas,canvasResizePolicy:2,focusCanvas:true,onExit:()=>location.reload(),onPrintError:s=>console.error(s)})
  const nativeFetch=window.fetch
- let wasm=await bundle(files.engine)
+ let wasm=await bundle('engine')
  window.fetch=(u,o)=>String(u).endsWith('godot.wasm')?Promise.resolve(new Response(wasm,{headers:{'Content-Type':'application/wasm'}})):nativeFetch(u,o)
  await engine.init('godot');window.fetch=nativeFetch;wasm=null
- await engine.preloadFile((await bundle(files.game)).buffer,'index.pck')
- msg.textContent='资源已就绪，正在构建原画质场景…'
- await new Promise(r=>setTimeout(r,100))
+ await engine.preloadFile((await bundle('game')).buffer,'index.pck')
+ msg.textContent='启动白泽系统…'
  await engine.start({args:['--main-pack','index.pck']})
  panel.hidden=true;canvas.focus()
+ regions()
  }catch(e){console.error(e);play.hidden=false;play.dataset.retry=1;play.innerText='重新载入';msg.textContent='启动失败 · '+e.message}
 }
-</script></html>
 
+</script></html>

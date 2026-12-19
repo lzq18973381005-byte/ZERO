@@ -5,7 +5,9 @@
 <canvas id="canvas" tabindex="0"></canvas><main id="start"><section><button id="play">进入研究院</button><p id="msg">开场约 57 MB · 完整资源约 873 MB · 原画质 · 推荐电脑和稳定网络</p><progress hidden id="bar"></progress><small>存档保存在当前浏览器 · 白泽使用本地资料检索</small></section></main>
 <script src="godot.js"></script><script>
 const canvas=document.querySelector('canvas'),panel=document.querySelector('main'),msg=document.querySelector('#msg'),bar=document.querySelector('progress'),play=document.querySelector('button')
-window.zeroIris="";
+const session=location.hash.match(/^#iris=([a-f0-9-]{36})$/)
+window.zeroIris=session?'http://127.0.0.1:18751/ask/'+session[1]:''
+if(session){history.replaceState(null,'',location.pathname+location.search);document.querySelector('small').textContent='白泽校园网模式 · 请允许访问本机网络'}
 const cacheName='zero-hd-chunks-v1'
 let loaded=0,engine,files
 const store=Promise.resolve().then(()=>caches.open(cacheName)).catch(()=>null)

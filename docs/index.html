@@ -2,13 +2,33 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#041224;color:#eafaff;font:clamp(14px,1.3vw,21px)/1.7 system-ui,sans-serif}canvas,main{position:fixed;inset:0;width:100%;height:100%;border:0;outline:none;touch-action:none}main{background:linear-gradient(0deg,#031323d9,transparent 60%),url(cover.webp) center/cover}section{position:absolute;left:10%;bottom:14%;width:min(80vw,560px)}button{color:white;background:linear-gradient(115deg,#146480c9,#071a3170);padding:.55em 2.6em;border:1px solid #91eaff;border-left:5px solid #a7f5ff;font:inherit;letter-spacing:.18em;cursor:pointer;clip-path:polygon(6% 0,100% 0,94% 100%,0 100%)}button:hover{background:#187498}p{margin:.6em 0;text-shadow:0 2px 4px black}small{color:#b8d4e3}progress{width:100%;height:6px;accent-color:#82eaff} @media(orientation:portrait){main{background-size:cover,auto 75%;background-position:center,left top;background-repeat:no-repeat}section{bottom:10%}}
 </style>
-<canvas id="canvas" tabindex="0"></canvas><main id="start"><section><button id="play">进入研究院</button><p id="msg">开场约 57 MB · 完整资源约 873 MB · 原画质 · 推荐电脑和稳定网络</p><progress hidden id="bar"></progress><small>存档保存在当前浏览器 · 白泽使用本地资料检索</small></section></main>
+<canvas id="canvas" tabindex="0"></canvas><main id="start"><section><button id="play">进入研究院</button><p id="msg">开场约 57 MB · 含影片约 912 MB · 原画质 · 推荐电脑和稳定网络</p><progress hidden id="bar"></progress><small>存档保存在当前浏览器 · 白泽使用本地资料检索</small></section></main>
 <script src="godot.js"></script><script>
 const canvas=document.querySelector('canvas'),panel=document.querySelector('main'),msg=document.querySelector('#msg'),bar=document.querySelector('progress'),play=document.querySelector('button')
 const session=location.hash.match(/^#iris=([a-f0-9-]{36})$/)
 window.zeroIris=session?'http://127.0.0.1:18751/ask/'+session[1]:''
 if(session){history.replaceState(null,'',location.pathname+location.search);document.querySelector('small').textContent='白泽校园网模式 · 请允许访问本机网络'}
 const cacheName='zero-hd-chunks-v1'
+window.playBriefing=()=>{
+ const layer=document.createElement('div')
+ layer.style='position:fixed;inset:0;z-index:20;background:#030b15;color:white'
+ layer.innerHTML='<video playsinline style="width:100%;height:100%;object-fit:contain"></video><div style="position:absolute;bottom:5%;right:5%;display:flex;gap:16px;align-items:center"><button hidden>播放</button><label>倍速 <select aria-label="开场倍速" style="background:#102941;color:#c8f5ff;padding:9px;border:1px solid #79cfde;font-size:inherit">'+[0.75,1,1.25,1.5,2].map(v=>'<option '+(v===1?'selected':'')+' value="'+v+'">'+v+'×</option>').join('')+'</select></label><button>跳过开场</button></div>'
+ document.body.append(layer)
+ const v=layer.querySelector('video'),rate=layer.querySelector('select'),[start,skip]=layer.querySelectorAll('button')
+ window.introState=1
+ let timer=setTimeout(()=>end(-1),15000)
+ function end(code){if(!layer.isConnected)return;clearTimeout(timer);layer.remove();v.pause();v.removeAttribute('src');v.load();window.introState=code;canvas.focus()}
+ rate.onchange=()=>v.playbackRate=Number(rate.value)
+ start.onclick=()=>v.play().catch(()=>end(-1))
+ skip.onclick=()=>end(2)
+ v.onplaying=()=>{clearTimeout(timer);start.hidden=true}
+ v.onwaiting=()=>{clearTimeout(timer);timer=setTimeout(()=>end(-1),18000)}
+ v.onended=()=>end(2)
+ v.onerror=()=>end(-1)
+ v.src='intro.mp4'
+ v.play().catch(()=>{clearTimeout(timer);start.hidden=false})
+}
+
 let loaded=0,engine,files
 const store=Promise.resolve().then(()=>caches.open(cacheName)).catch(()=>null)
 async function valid(bytes,id,len){

@@ -9,15 +9,16 @@ const session=location.hash.match(/^#iris=([a-f0-9-]{36})$/)
 window.zeroIris=session?'http://127.0.0.1:18751/ask/'+session[1]:'https://zero-classroom.zero-law-iris-051.workers.dev/ask'
 if(session){history.replaceState(null,'',location.pathname+location.search);document.querySelector('small').textContent='白泽校园网模式 · 请允许访问本机网络'}
 const cacheName='zero-hd-chunks-v1'
-window.playBriefing=()=>{
+window.playBriefing=(echo=false)=>{
  const layer=document.createElement('div')
  layer.style='position:fixed;inset:0;z-index:20;background:#030b15;color:white'
  layer.innerHTML='<video playsinline style="width:100%;height:100%;object-fit:contain"></video><div style="position:absolute;bottom:5%;right:5%;display:flex;gap:16px;align-items:center"><button hidden>播放</button><button id="speed" aria-expanded="false">1× 倍速</button><button>跳过开场</button></div>'
  document.body.append(layer)
  const v=layer.querySelector('video'),rate=layer.querySelector('#speed'),[start,,skip]=layer.querySelectorAll('button')
+ if(echo)skip.textContent='返回主菜单'
  window.introState=1
  let timer=setTimeout(()=>end(-1),15000)
- function end(code){if(!layer.isConnected)return;clearTimeout(timer);layer.remove();v.pause();v.removeAttribute('src');v.load();window.introState=code;canvas.focus()}
+ function end(code){if(!layer.isConnected)return;clearTimeout(timer);layer.remove();v.pause();if(v.src.startsWith('blob:'))URL.revokeObjectURL(v.src);v.removeAttribute('src');v.load();window.introState=code;canvas.focus()}
 
  const pop=document.createElement('div')
  pop.id='speeds';pop.hidden=true
@@ -36,9 +37,10 @@ window.playBriefing=()=>{
  start.onclick=()=>v.play().catch(()=>end(-1))
  skip.onclick=()=>end(2)
  v.onplaying=()=>{clearTimeout(timer);start.hidden=true}
- v.onwaiting=()=>{clearTimeout(timer);timer=setTimeout(()=>end(-1),18000)}
+ let retries=0;v.onwaiting=()=>{clearTimeout(timer);const pos=v.currentTime;timer=setTimeout(()=>{if(v.paused||v.currentTime!==pos)return;if(echo && v.readyState>=1 && retries++<3){v.currentTime=pos+0.01;timer=setTimeout(()=>end(-1),18000)}else end(-1)},echo?6000:30000)}
  v.onended=()=>end(2)
  v.onerror=()=>end(-1)
+ if(echo){v.src='echo.mp4';v.play().catch(()=>{clearTimeout(timer);start.hidden=false});return}
  v.src='intro.mp4'
  v.play().catch(()=>{clearTimeout(timer);start.hidden=false})
 }

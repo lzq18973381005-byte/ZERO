@@ -6,7 +6,7 @@
 <script src="godot.js"></script><script>
 const canvas=document.querySelector('canvas'),panel=document.querySelector('main'),msg=document.querySelector('#msg'),bar=document.querySelector('progress'),play=document.querySelector('button')
 const session=location.hash.match(/^#iris=([a-f0-9-]{36})$/)
-window.zeroIris=session?'http://127.0.0.1:18751/ask/'+session[1]:''
+window.zeroIris=session?'http://127.0.0.1:18751/ask/'+session[1]:'https://zero-classroom.zero-law-iris-051.workers.dev/ask'
 if(session){history.replaceState(null,'',location.pathname+location.search);document.querySelector('small').textContent='白泽校园网模式 · 请允许访问本机网络'}
 const cacheName='zero-hd-chunks-v1'
 window.playBriefing=()=>{

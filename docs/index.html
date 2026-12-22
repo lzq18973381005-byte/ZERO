@@ -38,7 +38,7 @@ window.playBriefing=(echo=false)=>{
  skip.onclick=()=>end(2)
  v.onplaying=()=>{clearTimeout(timer);start.hidden=true}
  let retries=0;v.onwaiting=()=>{clearTimeout(timer);const pos=v.currentTime;timer=setTimeout(()=>{if(v.paused||v.currentTime!==pos)return;if(echo && v.readyState>=1 && retries++<3){v.currentTime=pos+0.01;timer=setTimeout(()=>end(-1),18000)}else end(-1)},echo?6000:30000)}
- v.onended=()=>end(2)
+ v.onended=()=>{if(echo)window.echoCompleted=true;end(2)}
  v.onerror=()=>end(-1)
  if(echo){v.src='echo.mp4';v.play().catch(()=>{clearTimeout(timer);start.hidden=false});return}
  v.src='intro.mp4'
